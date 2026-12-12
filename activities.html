@@ -80,7 +80,7 @@
       width: 100%;
       border-collapse: collapse;
       font-size: 13.5px;
-      min-width: 920px;
+      min-width: 680px;
     }
     .data-table th, .data-table td {
       border: 1px solid #d1d5db;
@@ -94,18 +94,6 @@
       font-weight: 700;
     }
     .data-table tbody tr:nth-child(even) { background: rgba(27, 54, 100, 0.03); }
-
-    .badge {
-      display: inline-block;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 11.5px;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-    .badge-ok { background: #dcfce7; color: #166534; }
-    .badge-wait { background: #fef3c7; color: #92400e; }
-    .badge-none { background: #e5e7eb; color: #4b5563; }
 
     .cert-editor-grid {
       display: grid;
@@ -245,18 +233,14 @@
                 <tr>
                   <th>Chương trình</th>
                   <th>Thời gian</th>
-                  <th>MSSV</th>
                   <th>Họ và tên</th>
+                  <th>MSSV</th>
                   <th>Lớp</th>
-                  <th>Khoa</th>
-                  <th>Vai trò</th>
-                  <th>Điểm danh</th>
-                  <th>Trạng thái</th>
-                  <th>Giấy chứng nhận</th>
+                  <th>Trường/Khoa</th>
                 </tr>
               </thead>
               <tbody id="recordsTableBody">
-                <tr><td colspan="10" style="text-align:center;">Đang tải dữ liệu...</td></tr>
+                <tr><td colspan="6" style="text-align:center;">Đang tải dữ liệu...</td></tr>
               </tbody>
             </table>
           </div>
@@ -446,7 +430,7 @@
         <div class="glass-panel">
           <h3>2. Upload danh sách tham gia của BTC (Excel)</h3>
           <p style="font-size:14px; color:var(--text-muted); margin-bottom:14px; line-height:1.55;">
-            Upload danh sách sinh viên kèm <strong>Lớp, Khoa, Vai trò</strong> trước chương trình (để cột <code>status</code> là <code>Chưa điểm danh</code> nếu muốn các bạn tự quét QR Check-in/Out, hoặc <code>Đã xác nhận</code> nếu duyệt thẳng).
+            Upload danh sách sinh viên kèm <strong>Lớp, Trường/Khoa, Vai trò</strong> trước chương trình (để cột <code>status</code> là <code>Chưa điểm danh</code> nếu muốn các bạn tự quét QR Check-in/Out, hoặc <code>Đã xác nhận</code> nếu duyệt thẳng).
           </p>
           <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
             <button class="btn-sm secondary" onclick="downloadActivityExcelTemplate()">Tải file Excel mẫu</button>
@@ -562,7 +546,7 @@
       coProg.innerHTML = `<option value="">-- Chọn chương trình đang mở Check-out --</option>` + outOpts;
     }
 
-    // ================= TAB 1: TRA CỨU (CHỈ TÌM BẰNG MSSV) =================
+    // ================= TAB 1: TRA CỨU (6 CỘT, CHỈ TÌM BẰNG MSSV) =================
     function renderRecordsTable() {
       const progId = document.getElementById("fProgram").value;
       const monthVal = document.getElementById("fMonth").value;
@@ -580,38 +564,20 @@
 
       const tbody = document.getElementById("recordsTableBody");
       if (!list.length) {
-        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:24px; color:var(--text-muted);">Không tìm thấy kết quả phù hợp.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--text-muted);">Không tìm thấy kết quả phù hợp.</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = list.map(r => {
-        const prog = programsCache.find(p => p.id === r.programId || p.name === r.programName);
-        const isConfirmed = (r.status || "").toLowerCase().includes("xác nhận") || r.status === "approved";
-        const canDownload = isConfirmed && prog && prog.frameUrl;
-
-        const inBadge = r.checkedIn ? `<span class="badge badge-ok">In ✓</span>` : `<span class="badge badge-none">In -</span>`;
-        const outBadge = r.checkedOut ? `<span class="badge badge-ok">Out ✓</span>` : `<span class="badge badge-none">Out -</span>`;
-
-        return `
-          <tr>
-            <td><strong>${r.programName || "-"}</strong></td>
-            <td>${formatDateVN(r.date)}</td>
-            <td><strong>${r.mssv}</strong></td>
-            <td>${r.fullName || "-"}</td>
-            <td>${r.className || "-"}</td>
-            <td>${r.faculty || "-"}</td>
-            <td><strong>${r.role || "-"}</strong></td>
-            <td>${inBadge} ${outBadge}</td>
-            <td><span class="badge ${isConfirmed ? "badge-ok" : "badge-wait"}">${r.status || "Chưa xác nhận"}</span></td>
-            <td>
-              ${canDownload
-                ? `<button class="btn-sm" style="padding:6px 12px; font-size:12.5px;" onclick="openCertPreview('${r.id}')">Xem / Tải PDF</button>`
-                : `<span style="font-size:12px; color:var(--text-muted);">${isConfirmed ? "Chưa có phôi" : "Chưa đủ ĐK"}</span>`
-              }
-            </td>
-          </tr>
-        `;
-      }).join("");
+      tbody.innerHTML = list.map(r => `
+        <tr>
+          <td><strong>${r.programName || "-"}</strong></td>
+          <td>${formatDateVN(r.date)}</td>
+          <td>${r.fullName || "-"}</td>
+          <td><strong>${r.mssv}</strong></td>
+          <td>${r.className || "-"}</td>
+          <td>${r.faculty || "-"}</td>
+        </tr>
+      `).join("");
     }
 
     function resetFilters() {
@@ -637,7 +603,6 @@
         return;
       }
 
-      // Tìm đúng sinh viên trong danh sách BTC đã upload
       const existing = recordsCache.find(
         r => (r.programId === prog.id || r.programName === prog.name) &&
              String(r.mssv || "").trim().toLowerCase() === mssv.trim().toLowerCase()
@@ -766,7 +731,6 @@
         document.getElementById("ciCode").value = code;
         const myMssv = currentUser.mssv || currentUser.username;
         document.getElementById("ciMssv").value = myMssv;
-        // Tự động xác nhận Check-in ngay khi vừa quét QR
         await executeCheckin(progId, myMssv, code);
       } else if (action === "checkout") {
         switchTab("checkout", document.getElementById("btnTabCheckout"));
@@ -988,7 +952,6 @@
       `).join("");
     }
 
-    // Excel mẫu (có thêm Lớp & Khoa)
     function downloadActivityExcelTemplate() {
       const sample = [
         {
