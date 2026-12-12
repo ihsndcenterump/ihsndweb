@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trạm thông tin - IHSND UMP</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <style>
+    .info-wrapper { max-width: 1120px; width: 100%; margin: 0 auto; }
+
+    /* Thanh Tab chính */
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-bottom: 24px;
+    }
+    .tab-btn {
+      padding: 10px 20px;
+      border-radius: 999px;
+      border: 1.5px solid var(--navy);
+      background: rgba(255, 255, 255, 0.82);
+      color: var(--navy);
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab-btn.active, .tab-btn:hover {
+      background: var(--navy);
+      color: #fff;
+    }
+
+    /* Thanh tìm kiếm & lọc */
+    .toolbar-card {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(10px);
+      border-radius: 16px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 6px 20px rgba(27, 54, 100, 0.08);
+    }
+    .toolbar-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      flex: 1;
+    }
+    .toolbar-filters input,
+    .toolbar-filters select {
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(27, 54, 100, 0.18);
+      font-size: 14px;
+      background: #fff;
+      outline: none;
+    }
+    .toolbar-filters input { flex: 1; min-width: 200px; }
+    .toolbar-filters input:focus, .toolbar-filters select:focus { border-color: var(--navy); }
+
+    /* Danh sách bài viết diễn đàn */
+    .post-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .post-card {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
+      border-radius: 16px;
+      padding: 20px 24px;
+      box-shadow: 0 6px 20px rgba(27, 54, 100, 0.09);
+      border-left: 5px solid transparent;
+      cursor: pointer;
+      transition: transform 0.18s, box-shadow 0.18s;
+    }
+    .post-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 26px rgba(27, 54, 100, 0.15);
+    }
+    .post-card.pinned {
+      border-left-color: var(--navy);
+      background: rgba(255, 255, 255, 0.98);
+    }
+
+    .post-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .post-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .pill {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.2px;
+    }
+    .pill-pin { background: var(--navy); color: #fff; }
+    .pill-cat { background: #e0e7ff; color: var(--navy-dark); }
+    .pill-internal { background: #fef3c7; color: #92400e; }
+    .pill-public { background: #dcfce7; color: #166534; }
+
+    .post-title {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--navy-dark);
+      margin-bottom: 8px;
+      line-height: 1.35;
+    }
+    .post-excerpt {
+      font-size: 14.5px;
+      color: #374151;
+      line-height: 1.6;
+      margin-bottom: 14px;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      white-space: pre-line;
+    }
+    .post-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+      border-top: 1px solid #e5e7eb;
+      padding-top: 10px;
+    }
+
+    /* Kho tài liệu dạng lưới */
+    .docs-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+    .doc-card {
+      background: rgba(255, 255, 255, 0.94);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 6px 20px rgba(27, 54, 100, 0.09);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      border-top: 4px solid var(--navy);
+    }
+    .doc-title {
+      font-size: 16.5px;
+      font-weight: 800;
+      color: var(--navy-dark);
+      line-height: 1.4;
+      margin: 8px 0 6px;
+    }
+    .doc-desc {
+      font-size: 13.5px;
+      color: #4b5563;
+      line-height: 1.5;
+    }
+    .doc-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid #e5e7eb;
+    }
+
+    /* Khu vực bình luận trong Modal */
+    .comment-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 280px;
+      overflow-y: auto;
+      margin: 14px 0;
+      padding-right: 4px;
+    }
+    .comment-item {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 14px;
+    }
+    .comment-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    .comment-meta strong { color: var(--navy); font-size: 13px; }
+
+    .empty-box {
+      background: rgba(255, 255, 255, 0.8);
+      border-radius: 16px;
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 15px;
+      grid-column: 1 / -1;
+    }
+
+    @media (max-width: 900px) {
+      .docs-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .docs-grid { grid-template-columns: 1fr; }
+      .post-card { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header id="appHeader"></header>
+
+  <main class="page-main align-top">
+    <div class="info-wrapper">
+      <div class="action-bar">
+        <a href="menu.html" class="back-btn">← Quay lại Menu</a>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button class="btn-sm" onclick="openPostModal()">+ Đăng bài mới</button>
+          <button class="btn-sm secondary" onclick="openDocModal()">+ Thêm tài liệu</button>
+        </div>
+      </div>
+
+      <h1 class="page-title">TRẠM THÔNG TIN</h1>
+
+      <!-- Thanh chuyển khu vực -->
+      <div class="tab-bar">
+        <button class="tab-btn active" id="tabBtnPublic" onclick="switchTab('public', this)">Diễn đàn Công khai</button>
+        <button class="tab-btn" id="tabBtnInternal" style="display: none;" onclick="switchTab('internal', this)">Diễn đàn Nội bộ</button>
+        <button class="tab-btn" id="tabBtnDocs" onclick="switchTab('docs', this)">Kho tài liệu</button>
+      </div>
+
+      <!-- Thanh tìm kiếm & lọc -->
+      <div class="toolbar-card">
+        <div class="toolbar-filters">
+          <input type="text" id="searchInput" placeholder="Tìm kiếm tiêu đề, nội dung hoặc người đăng..." />
+          <select id="categoryFilter">
+            <option value="">-- Tất cả chủ đề --</option>
+            <option value="Trao đổi chuyên môn">Trao đổi chuyên môn</option>
+            <option value="Văn hóa quốc tế">Văn hóa quốc tế</option>
+            <option value="Học bổng & Cơ hội">Học bổng & Cơ hội</option>
+            <option value="Thông báo & Quy trình">Thông báo & Quy trình</option>
+            <option value="Thảo luận chung">Thảo luận chung</option>
+          </select>
+          <select id="docScopeFilter" style="display: none;">
+            <option value="">-- Mọi phạm vi --</option>
+            <option value="public">Công khai</option>
+            <option value="internal">Nội bộ</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Khu vực Diễn đàn (Công khai & Nội bộ) -->
+      <div id="forumContainer" class="post-list"></div>
+
+      <!-- Khu vực Kho tài liệu -->
+      <div id="docsContainer" class="docs-grid" style="display: none;"></div>
+    </div>
+  </main>
+
+  <footer id="appFooter"></footer>
+
+  <!-- ================= MODAL ĐĂNG BÀI DIỄN ĐÀN ================= -->
+  <div id="postModal" class="modal-overlay">
+    <div class="modal-box" style="max-width: 600px;">
+      <h3 style="color: var(--navy); margin-bottom: 16px;">Đăng bài lên Trạm thông tin</h3>
+      <form id="postForm">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label for="pScope">Phạm vi hiển thị *</label>
+            <select id="pScope" style="width:100%; padding:12px; border-radius:12px; border:1.5px solid rgba(27,54,100,0.18); background:#fff;">
+              <option value="public">Công khai (Tất cả mọi người)</option>
+              <option value="internal" id="optInternalPost">Nội bộ (Chỉ Thành viên & Admin)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="pCategory">Chủ đề *</label>
+            <select id="pCategory" style="width:100%; padding:12px; border-radius:12px; border:1.5px solid rgba(27,54,100,0.18); background:#fff;">
+              <option value="Trao đổi chuyên môn">Trao đổi chuyên môn</option>
+              <option value="Văn hóa quốc tế">Văn hóa quốc tế</option>
+              <option value="Học bổng & Cơ hội">Học bổng & Cơ hội</option>
+              <option value="Thông báo & Quy trình">Thông báo & Quy trình</option>
+              <option value="Thảo luận chung">Thảo luận chung</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="pTitle">Tiêu đề bài viết *</label>
+          <input type="text" id="pTitle" required placeholder="Nhập tiêu đề ngắn gọn, rõ ý..." />
+        </div>
+
+        <div class="form-group">
+          <label for="pContent">Nội dung *</label>
+          <textarea id="pContent" rows="6" required placeholder="Chia sẻ thông tin, kinh nghiệm hoặc đặt câu hỏi..."></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="pLink">Link đính kèm (Google Drive / Tài liệu / Bài báo — không bắt buộc)</label>
+          <input type="text" id="pLink" placeholder="https://..." />
+        </div>
+
+        <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px;">
+          <button type="button" class="btn-sm secondary" onclick="closePostModal()">Hủy</button>
+          <button type="submit" id="btnSubmitPost" class="btn-sm">Đăng bài</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL XEM CHI TIẾT BÀI VIẾT & BÌNH LUẬN ================= -->
+  <div id="detailModal" class="modal-overlay">
+    <div class="modal-box" style="max-width: 720px;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px;">
+        <div id="dBadges" class="post-badges"></div>
+        <button class="btn-sm secondary" style="padding: 5px 12px;" onclick="closeDetailModal()">Đóng</button>
+      </div>
+
+      <h2 id="dTitle" style="color: var(--navy-dark); font-size: 22px; line-height: 1.35; margin-bottom: 8px;"></h2>
+      <div id="dMeta" style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;"></div>
+
+      <div id="dContent" style="font-size: 15.5px; line-height: 1.75; color: #1f2937; white-space: pre-line; margin-bottom: 16px;"></div>
+      <div id="dLinkWrap" style="margin-bottom: 16px; display: none;">
+        <a id="dLink" href="#" target="_blank" rel="noopener" class="btn-sm secondary" style="text-decoration: none; display: inline-block;">Mở liên kết đính kèm →</a>
+      </div>
+
+      <div id="dActionBtns" style="display: flex; gap: 8px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1.5px solid #e5e7eb;"></div>
+
+      <!-- Bình luận -->
+      <div style="margin-top: 16px;">
+        <strong style="color: var(--navy); font-size: 15px;">Bình luận (<span id="dCommentCount">0</span>)</strong>
+        <div id="dCommentList" class="comment-list"></div>
+
+        <form id="commentForm" style="display: flex; gap: 8px; margin-top: 10px;">
+          <input type="text" id="commentInput" required placeholder="Viết bình luận của bạn..." style="flex: 1; padding: 10px 14px; border-radius: 10px; border: 1.5px solid rgba(27,54,100,0.2); font-size: 14px;" />
+          <button type="submit" class="btn-sm">Gửi</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL THÊM TÀI LIỆU VÀO KHO ================= -->
+  <div id="docModal" class="modal-overlay">
+    <div class="modal-box" style="max-width: 560px;">
+      <h3 style="color: var(--navy); margin-bottom: 16px;">Thêm tài liệu vào Kho</h3>
+      <form id="docForm">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label for="docScope">Phạm vi *</label>
