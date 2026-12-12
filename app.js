@@ -258,3 +258,12 @@ function importUsersFromExcel(file, onSuccess) {
   };
   reader.readAsArrayBuffer(file);
 }
+
+// Tự động gắn Favicon cho toàn bộ các trang
+(function setFavicon() {
+  const link = document.querySelector("link[rel~='icon']") || document.createElement("link");
+  link.rel = "icon";
+  link.type = "image/png";
+  link.href = "favicon.png";
+  document.head.appendChild(link);
+})();
