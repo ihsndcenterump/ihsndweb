@@ -80,7 +80,7 @@
       width: 100%;
       border-collapse: collapse;
       font-size: 13.5px;
-      min-width: 680px;
+      min-width: 760px;
     }
     .data-table th, .data-table td {
       border: 1px solid #d1d5db;
@@ -211,7 +211,7 @@
             <div>
               <label for="fProgram">Tên chương trình</label>
               <select id="fProgram">
-                <option value="">-- Tất cả chương trình --</option>
+                <option value="">-- Vui lòng chọn chương trình --</option>
               </select>
             </div>
             <div>
@@ -237,10 +237,11 @@
                   <th>MSSV</th>
                   <th>Lớp</th>
                   <th>Trường/Khoa</th>
+                  <th>Vai trò</th>
                 </tr>
               </thead>
               <tbody id="recordsTableBody">
-                <tr><td colspan="6" style="text-align:center;">Đang tải dữ liệu...</td></tr>
+                <tr><td colspan="7" style="text-align:center; padding:24px; color:var(--text-muted);">Vui lòng chọn một chương trình ở trên để xem danh sách tham gia.</td></tr>
               </tbody>
             </table>
           </div>
@@ -499,10 +500,33 @@
       if (btnEl) btnEl.classList.add("active");
     }
 
-    function formatDateVN(dateStr) {
-      if (!dateStr) return "-";
-      const p = dateStr.split("-");
-      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : dateStr;
+    // Chuẩn hóa ngày (xử lý cả số serial Excel như 46361, dd/mm/yyyy và YYYY-MM-DD) -> trả về YYYY-MM-DD
+    function normalizeDate(raw) {
+      if (raw === null || raw === undefined || raw === "") return "";
+      const str = String(raw).trim();
+
+      if (/^\d{4,5}(\.\d+)?$/.test(str)) {
+        const serial = Number(str);
+        const dt = new Date(Math.round((serial - 25569) * 86400 * 1000));
+        const y = dt.getUTCFullYear();
+        const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+        const d = String(dt.getUTCDate()).padStart(2, "0");
+        return `${y}-${m}-${d}`;
+      }
+
+      const dmMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (dmMatch) {
+        return `${dmMatch[3]}-${dmMatch[2].padStart(2, "0")}-${dmMatch[1].padStart(2, "0")}`;
+      }
+
+      return str;
+    }
+
+    function formatDateVN(raw) {
+      const iso = normalizeDate(raw);
+      if (!iso) return "-";
+      const p = iso.split("-");
+      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
     }
 
     function showBanner(elId, type, msg) {
@@ -517,8 +541,12 @@
         db.collection("activity_programs").get(),
         db.collection("activity_records").get()
       ]);
-      programsCache = progSnap.docs.map(d => d.data()).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-      recordsCache = recSnap.docs.map(d => d.data()).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      programsCache = progSnap.docs
+        .map(d => d.data())
+        .sort((a, b) => normalizeDate(b.date).localeCompare(normalizeDate(a.date)));
+      recordsCache = recSnap.docs
+        .map(d => d.data())
+        .sort((a, b) => normalizeDate(b.date).localeCompare(normalizeDate(a.date)));
 
       populateProgramDropdowns();
       renderRecordsTable();
@@ -530,8 +558,14 @@
       const ciProg = document.getElementById("ciProgram");
       const coProg = document.getElementById("coProgram");
 
-      const allOpts = programsCache.map(p => `<option value="${p.id}">${p.name} (${formatDateVN(p.date)})</option>`).join("");
-      fProg.innerHTML = `<option value="">-- Tất cả chương trình --</option>` + allOpts;
+      const nameSet = new Set();
+      programsCache.forEach(p => { if (p.name) nameSet.add(p.name.trim()); });
+      recordsCache.forEach(r => { if (r.programName) nameSet.add(r.programName.trim()); });
+
+      const currentFilter = fProg.value;
+      fProg.innerHTML = `<option value="">-- Vui lòng chọn chương trình --</option>` +
+        Array.from(nameSet).map(name => `<option value="${name}">${name}</option>`).join("");
+      fProg.value = currentFilter;
 
       const inOpts = programsCache
         .filter(p => (p.checkinCode || "").trim() !== "")
@@ -546,25 +580,28 @@
       coProg.innerHTML = `<option value="">-- Chọn chương trình đang mở Check-out --</option>` + outOpts;
     }
 
-    // ================= TAB 1: TRA CỨU (6 CỘT, CHỈ TÌM BẰNG MSSV) =================
+    // ================= TAB 1: TRA CỨU (BẮT BUỘC CHỌN CHƯƠNG TRÌNH, 7 CỘT) =================
     function renderRecordsTable() {
-      const progId = document.getElementById("fProgram").value;
+      const selectedProgName = document.getElementById("fProgram").value;
       const monthVal = document.getElementById("fMonth").value;
       const mssvQuery = document.getElementById("fMssv").value.trim().toLowerCase();
+      const tbody = document.getElementById("recordsTableBody");
 
-      let list = [...recordsCache];
-      if (progId) {
-        const progObj = programsCache.find(p => p.id === progId);
-        list = list.filter(r => r.programId === progId || (progObj && r.programName === progObj.name));
+      if (!selectedProgName) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--text-muted);">Vui lòng chọn một chương trình ở trên để xem danh sách tham gia.</td></tr>`;
+        return;
       }
-      if (monthVal) list = list.filter(r => (r.date || "").startsWith(monthVal));
+
+      let list = recordsCache.filter(r => (r.programName || "").trim() === selectedProgName);
+      if (monthVal) {
+        list = list.filter(r => normalizeDate(r.date).startsWith(monthVal));
+      }
       if (mssvQuery) {
         list = list.filter(r => String(r.mssv || "").toLowerCase().includes(mssvQuery));
       }
 
-      const tbody = document.getElementById("recordsTableBody");
       if (!list.length) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--text-muted);">Không tìm thấy kết quả phù hợp.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--text-muted);">Không tìm thấy kết quả phù hợp.</td></tr>`;
         return;
       }
 
@@ -576,6 +613,7 @@
           <td><strong>${r.mssv}</strong></td>
           <td>${r.className || "-"}</td>
           <td>${r.faculty || "-"}</td>
+          <td>${r.role || "-"}</td>
         </tr>
       `).join("");
     }
@@ -911,7 +949,7 @@
       if (!p) return;
       document.getElementById("progId").value = p.id;
       document.getElementById("progName").value = p.name;
-      document.getElementById("progDate").value = p.date;
+      document.getElementById("progDate").value = normalizeDate(p.date);
       document.getElementById("progCodeIn").value = p.checkinCode || "";
       document.getElementById("progCodeOut").value = p.checkoutCode || "";
       currentFrameDataUrl = p.frameUrl || "";
@@ -997,7 +1035,7 @@
               id: recId,
               programId: progId,
               programName: matchedProg ? matchedProg.name : progName,
-              date: String(row.date || (matchedProg ? matchedProg.date : "")).trim(),
+              date: normalizeDate(row.date || (matchedProg ? matchedProg.date : "")),
               mssv: mssvStr,
               fullName: String(row.fullName || "").trim(),
               className: String(row.className || "").trim(),
