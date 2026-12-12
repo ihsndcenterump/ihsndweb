@@ -58,6 +58,7 @@
               <th>Tài khoản</th>
               <th>Họ và tên</th>
               <th>Vai trò</th>
+              <th>Trạng thái</th>
               <th>Quyền truy cập</th>
               <th>Xem hồ sơ</th>
             </tr>
@@ -79,6 +80,10 @@
         <div class="form-group"><label>Lớp</label><input type="text" id="eClass" /></div>
         <div class="form-group"><label>Trường/Khoa</label><input type="text" id="eFaculty" /></div>
         <div class="form-group"><label>Ngày sinh</label><input type="date" id="eDob" /></div>
+        <div class="form-group" id="eStatusGroup">
+          <label>Trạng thái thành viên</label>
+          <input type="text" id="eStatus" placeholder="VD: Đang hoạt động / Cựu thành viên / Cộng tác viên" />
+        </div>
         <div class="form-group"><label>SĐT liên lạc</label><input type="text" id="ePhone" /></div>
         <div class="form-group"><label>Email</label><input type="email" id="eEmail" /></div>
         <div class="form-group"><label>Quote yêu thích</label><input type="text" id="eQuote" /></div>
@@ -126,18 +131,24 @@
     let viewingUser = null;
     let allUsersCache = [];
 
+    function setText(id, val) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    }
+
     function renderProfile(user) {
       viewingUser = user;
-      document.getElementById("mFullName").textContent = user.fullName || "-";
-      document.getElementById("mClass").textContent = user.className || "-";
-      document.getElementById("mFaculty").textContent = user.faculty || "-";
-      document.getElementById("mMssv").textContent = user.mssv || "-";
-      document.getElementById("mDob").textContent = user.dob || "-";
-      document.getElementById("mJoinDate").textContent = user.joinDate || "-";
-      document.getElementById("mPhone").textContent = user.phone || "-";
-      document.getElementById("mEmail").textContent = user.email || "-";
-      document.getElementById("mQuote").textContent = user.quote ? `“${user.quote}”` : "“Chưa có châm ngôn sống”";
-      document.getElementById("mAvatar").src = user.avatar || "https://via.placeholder.com/240x280?text=IHSND";
+      setText("mFullName", user.fullName || "-");
+      setText("mClass", user.className || "-");
+      setText("mFaculty", user.faculty || "-");
+      setText("mMssv", user.mssv || "-");
+      setText("mDob", user.dob || "-");
+      setText("mStatus", user.memberStatus || user.joinDate || "Đang hoạt động");
+      setText("mPhone", user.phone || "-");
+      setText("mEmail", user.email || "-");
+      setText("mQuote", user.quote ? `“${user.quote}”` : "“Chưa có châm ngôn sống”");
+      const av = document.getElementById("mAvatar");
+      if (av) av.src = user.avatar || "https://via.placeholder.com/240x280?text=IHSND";
     }
 
     async function renderAdminTable() {
@@ -150,6 +161,7 @@
           <td><strong>${u.username}</strong></td>
           <td>${u.fullName}</td>
           <td>${u.role}</td>
+          <td>${u.memberStatus || "Đang hoạt động"}</td>
           <td>${(u.permissions || []).join(", ")}</td>
           <td><button class="btn-sm secondary" onclick="viewMember('${u.username}')">Xem</button></td>
         </tr>
@@ -168,6 +180,7 @@
       document.getElementById("eClass").value = viewingUser.className || "";
       document.getElementById("eFaculty").value = viewingUser.faculty || "";
       document.getElementById("eDob").value = viewingUser.dob || "";
+      document.getElementById("eStatus").value = viewingUser.memberStatus || "Đang hoạt động";
       document.getElementById("ePhone").value = viewingUser.phone || "";
       document.getElementById("eEmail").value = viewingUser.email || "";
       document.getElementById("eQuote").value = viewingUser.quote || "";
@@ -197,6 +210,7 @@
         className: document.getElementById("eClass").value,
         faculty: document.getElementById("eFaculty").value,
         dob: document.getElementById("eDob").value,
+        memberStatus: document.getElementById("eStatus").value,
         phone: document.getElementById("ePhone").value,
         email: document.getElementById("eEmail").value,
         quote: document.getElementById("eQuote").value,
