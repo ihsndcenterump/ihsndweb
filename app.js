@@ -11,8 +11,6 @@ const firebaseConfig = {
   measurementId: "G-V47T2YQTWB"
 };
 
-};
-
 if (!firebase.apps.length) {
   firebase.initializeApp(firebaseConfig);
 }
