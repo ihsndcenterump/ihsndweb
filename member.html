@@ -143,7 +143,7 @@
       setText("mFaculty", user.faculty || "-");
       setText("mMssv", user.mssv || "-");
       setText("mDob", user.dob || "-");
-      setText("mStatus", user.memberStatus || user.joinDate || "Đang hoạt động");
+      setText("mStatus", user.joinDate || user.memberStatus || "Đang hoạt động");
       setText("mPhone", user.phone || "-");
       setText("mEmail", user.email || "-");
       setText("mQuote", user.quote ? `“${user.quote}”` : "“Chưa có châm ngôn sống”");
@@ -161,7 +161,7 @@
           <td><strong>${u.username}</strong></td>
           <td>${u.fullName}</td>
           <td>${u.role}</td>
-          <td>${u.memberStatus || "Đang hoạt động"}</td>
+          <td>${u.joinDate || u.memberStatus || "Đang hoạt động"}</td>
           <td>${(u.permissions || []).join(", ")}</td>
           <td><button class="btn-sm secondary" onclick="viewMember('${u.username}')">Xem</button></td>
         </tr>
@@ -180,7 +180,7 @@
       document.getElementById("eClass").value = viewingUser.className || "";
       document.getElementById("eFaculty").value = viewingUser.faculty || "";
       document.getElementById("eDob").value = viewingUser.dob || "";
-      document.getElementById("eStatus").value = viewingUser.memberStatus || "Đang hoạt động";
+      document.getElementById("eStatus").value = viewingUser.joinDate || viewingUser.memberStatus || "";
       document.getElementById("ePhone").value = viewingUser.phone || "";
       document.getElementById("eEmail").value = viewingUser.email || "";
       document.getElementById("eQuote").value = viewingUser.quote || "";
@@ -204,13 +204,15 @@
 
     document.getElementById("editForm").addEventListener("submit", async function (e) {
       e.preventDefault();
+      const statusVal = document.getElementById("eStatus").value;
       const updated = {
         ...viewingUser,
         fullName: document.getElementById("eFullName").value,
         className: document.getElementById("eClass").value,
         faculty: document.getElementById("eFaculty").value,
         dob: document.getElementById("eDob").value,
-        memberStatus: document.getElementById("eStatus").value,
+        joinDate: statusVal,
+        memberStatus: statusVal,
         phone: document.getElementById("ePhone").value,
         email: document.getElementById("eEmail").value,
         quote: document.getElementById("eQuote").value,
