@@ -370,3 +370,439 @@
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
           <div class="form-group">
             <label for="docScope">Phạm vi *</label>
+            <select id="docScope" style="width:100%; padding:12px; border-radius:12px; border:1.5px solid rgba(27,54,100,0.18); background:#fff;">
+              <option value="public">Công khai</option>
+              <option value="internal" id="optInternalDoc">Nội bộ (Chỉ Thành viên)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="docCategory">Phân loại *</label>
+            <select id="docCategory" style="width:100%; padding:12px; border-radius:12px; border:1.5px solid rgba(27,54,100,0.18); background:#fff;">
+              <option value="Trao đổi chuyên môn">Trao đổi chuyên môn</option>
+              <option value="Văn hóa quốc tế">Văn hóa quốc tế</option>
+              <option value="Học bổng & Cơ hội">Học bổng & Cơ hội</option>
+              <option value="Thông báo & Quy trình">Thông báo & Quy trình</option>
+              <option value="Thảo luận chung">Thảo luận chung</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="docTitle">Tên tài liệu *</label>
+          <input type="text" id="docTitle" required placeholder="VD: Cẩm nang chuẩn bị hồ sơ trao đổi sinh viên" />
+        </div>
+
+        <div class="form-group">
+          <label for="docUrl">Đường link tài liệu (Google Drive / PDF / Notion...) *</label>
+          <input type="text" id="docUrl" required placeholder="https://drive.google.com/..." />
+        </div>
+
+        <div class="form-group">
+          <label for="docDesc">Mô tả ngắn</label>
+          <textarea id="docDesc" rows="3" placeholder="Tóm tắt nội dung tài liệu..."></textarea>
+        </div>
+
+        <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px;">
+          <button type="button" class="btn-sm secondary" onclick="closeDocModal()">Hủy</button>
+          <button type="submit" id="btnSubmitDoc" class="btn-sm">Lưu tài liệu</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    let currentUser = null;
+    let isAdmin = false;
+    let canAccessInternal = false;
+    let currentTab = "public"; // 'public' | 'internal' | 'docs'
+    let postsCache = [];
+    let docsCache = [];
+    let activePostId = null;
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function switchTab(tab, btnEl) {
+      if (tab === "internal" && !canAccessInternal) {
+        alert("Khu vực này chỉ dành cho Thành viên Trung tâm!");
+        return;
+      }
+      currentTab = tab;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      if (btnEl) btnEl.classList.add("active");
+
+      const isDocs = tab === "docs";
+      document.getElementById("forumContainer").style.display = isDocs ? "none" : "flex";
+      document.getElementById("docsContainer").style.display = isDocs ? "grid" : "none";
+      document.getElementById("docScopeFilter").style.display = (isDocs && canAccessInternal) ? "inline-block" : "none";
+
+      renderCurrentView();
+    }
+
+    async function loadAllData() {
+      const [postSnap, docSnap] = await Promise.all([
+        db.collection("info_posts").get(),
+        db.collection("info_docs").get()
+      ]);
+      postsCache = postSnap.docs.map(d => d.data());
+      docsCache = docSnap.docs.map(d => d.data());
+      renderCurrentView();
+
+      if (activePostId && document.getElementById("detailModal").classList.contains("active")) {
+        openDetailModal(activePostId);
+      }
+    }
+
+    function renderCurrentView() {
+      if (currentTab === "docs") {
+        renderDocs();
+      } else {
+        renderForum();
+      }
+    }
+
+    // ================= HIỂN THỊ DIỄN ĐÀN =================
+    function renderForum() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const cat = document.getElementById("categoryFilter").value;
+
+      let list = postsCache.filter(p => p.scope === currentTab);
+      if (cat) list = list.filter(p => p.category === cat);
+      if (q) {
+        list = list.filter(p =>
+          (p.title || "").toLowerCase().includes(q) ||
+          (p.content || "").toLowerCase().includes(q) ||
+          (p.authorName || "").toLowerCase().includes(q)
+        );
+      }
+
+      // Bài ghim lên đầu, sau đó mới nhất lên đầu
+      list.sort((a, b) => {
+        if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
+        return (b.createdAtMs || 0) - (a.createdAtMs || 0);
+      });
+
+      const container = document.getElementById("forumContainer");
+      if (!list.length) {
+        container.innerHTML = `<div class="empty-box">Chưa có bài viết nào trong khu vực này. Hãy là người đầu tiên chia sẻ nhé!</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(p => {
+        const cmtCount = (p.comments || []).length;
+        return `
+          <div class="post-card ${p.pinned ? "pinned" : ""}" onclick="openDetailModal('${p.id}')">
+            <div class="post-header">
+              <div class="post-badges">
+                ${p.pinned ? `<span class="pill pill-pin">Đã ghim</span>` : ""}
+                <span class="pill pill-cat">${escapeHtml(p.category || "Chung")}</span>
+                <span class="pill ${p.scope === "internal" ? "pill-internal" : "pill-public"}">
+                  ${p.scope === "internal" ? "Nội bộ" : "Công khai"}
+                </span>
+              </div>
+              <span style="font-size: 12.5px; color: var(--text-muted);">${escapeHtml(p.createdAtText || "")}</span>
+            </div>
+            <div class="post-title">${escapeHtml(p.title)}</div>
+            <div class="post-excerpt">${escapeHtml(p.content)}</div>
+            <div class="post-footer">
+              <span>Đăng bởi: <strong>${escapeHtml(p.authorName)}</strong> (${escapeHtml((p.authorRole || "").toUpperCase())})</span>
+              <span>${cmtCount} bình luận ${p.link ? "• Có đính kèm" : ""}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // ================= HIỂN THỊ KHO TÀI LIỆU =================
+    function renderDocs() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const cat = document.getElementById("categoryFilter").value;
+      const scopeFilter = document.getElementById("docScopeFilter").value;
+
+      let list = docsCache.filter(d => canAccessInternal || d.scope === "public");
+      if (cat) list = list.filter(d => d.category === cat);
+      if (scopeFilter && canAccessInternal) list = list.filter(d => d.scope === scopeFilter);
+      if (q) {
+        list = list.filter(d =>
+          (d.title || "").toLowerCase().includes(q) ||
+          (d.description || "").toLowerCase().includes(q) ||
+          (d.authorName || "").toLowerCase().includes(q)
+        );
+      }
+
+      list.sort((a, b) => {
+        if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
+        return (b.createdAtMs || 0) - (a.createdAtMs || 0);
+      });
+
+      const container = document.getElementById("docsContainer");
+      if (!list.length) {
+        container.innerHTML = `<div class="empty-box">Chưa có tài liệu nào phù hợp.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(d => {
+        const canDel = isAdmin || d.authorUsername === currentUser.username.toLowerCase();
+        return `
+          <div class="doc-card">
+            <div>
+              <div class="post-badges">
+                ${d.pinned ? `<span class="pill pill-pin">Ghim</span>` : ""}
+                <span class="pill pill-cat">${escapeHtml(d.category || "Tài liệu")}</span>
+                <span class="pill ${d.scope === "internal" ? "pill-internal" : "pill-public"}">
+                  ${d.scope === "internal" ? "Nội bộ" : "Công khai"}
+                </span>
+              </div>
+              <div class="doc-title">${escapeHtml(d.title)}</div>
+              <div class="doc-desc">${escapeHtml(d.description || "Không có mô tả.")}</div>
+              <div style="font-size: 12px; color: var(--text-muted); margin-top: 10px;">
+                Chia sẻ bởi <strong>${escapeHtml(d.authorName)}</strong> • ${escapeHtml(d.createdAtText || "")}
+              </div>
+            </div>
+
+            <div class="doc-actions">
+              <a href="${escapeHtml(d.url)}" target="_blank" rel="noopener" class="btn-sm" style="text-decoration: none; font-size: 13px; padding: 7px 14px;">Mở tài liệu →</a>
+              <div style="display: flex; gap: 6px;">
+                ${isAdmin ? `<button class="btn-sm secondary" style="padding: 6px 10px; font-size: 12px;" onclick="togglePinDoc('${d.id}')">${d.pinned ? "Bỏ ghim" : "Ghim"}</button>` : ""}
+                ${canDel ? `<button class="btn-sm" style="padding: 6px 10px; font-size: 12px; background: var(--danger);" onclick="deleteDoc('${d.id}')">Xóa</button>` : ""}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("searchInput").addEventListener("input", renderCurrentView);
+    document.getElementById("categoryFilter").addEventListener("change", renderCurrentView);
+    document.getElementById("docScopeFilter").addEventListener("change", renderCurrentView);
+
+    // ================= MODAL ĐĂNG BÀI =================
+    function openPostModal() {
+      document.getElementById("postForm").reset();
+      document.getElementById("pScope").value = (currentTab === "internal" && canAccessInternal) ? "internal" : "public";
+      document.getElementById("postModal").classList.add("active");
+    }
+    function closePostModal() {
+      document.getElementById("postModal").classList.remove("active");
+    }
+
+    document.getElementById("postForm").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const btn = document.getElementById("btnSubmitPost");
+      btn.disabled = true;
+      btn.textContent = "Đang đăng...";
+
+      try {
+        const scopeVal = canAccessInternal ? document.getElementById("pScope").value : "public";
+        const id = "post-" + Date.now();
+        const postObj = {
+          id,
+          scope: scopeVal,
+          category: document.getElementById("pCategory").value,
+          title: document.getElementById("pTitle").value.trim(),
+          content: document.getElementById("pContent").value.trim(),
+          link: document.getElementById("pLink").value.trim(),
+          authorUsername: currentUser.username.toLowerCase(),
+          authorName: currentUser.fullName || currentUser.username,
+          authorRole: currentUser.role,
+          pinned: false,
+          comments: [],
+          createdAtMs: Date.now(),
+          createdAtText: new Date().toLocaleString("vi-VN")
+        };
+
+        await db.collection("info_posts").doc(id).set(postObj);
+        closePostModal();
+        await loadAllData();
+      } catch (err) {
+        alert("Lỗi khi đăng bài: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Đăng bài";
+      }
+    });
+
+    // ================= MODAL CHI TIẾT & BÌNH LUẬN =================
+    function openDetailModal(postId) {
+      const post = postsCache.find(p => p.id === postId);
+      if (!post) return;
+      activePostId = postId;
+
+      document.getElementById("dBadges").innerHTML = `
+        ${post.pinned ? `<span class="pill pill-pin">Đã ghim</span>` : ""}
+        <span class="pill pill-cat">${escapeHtml(post.category)}</span>
+        <span class="pill ${post.scope === "internal" ? "pill-internal" : "pill-public"}">
+          ${post.scope === "internal" ? "Nội bộ" : "Công khai"}
+        </span>
+      `;
+      document.getElementById("dTitle").textContent = post.title;
+      document.getElementById("dMeta").textContent = `Đăng bởi ${post.authorName} (${(post.authorRole || "").toUpperCase()}) • ${post.createdAtText || ""}`;
+      document.getElementById("dContent").textContent = post.content;
+
+      const linkWrap = document.getElementById("dLinkWrap");
+      if (post.link) {
+        document.getElementById("dLink").href = post.link;
+        linkWrap.style.display = "block";
+      } else {
+        linkWrap.style.display = "none";
+      }
+
+      // Nút Ghim (Admin) & Xóa (Admin hoặc tác giả)
+      const actionsEl = document.getElementById("dActionBtns");
+      let btnsHtml = "";
+      if (isAdmin) {
+        btnsHtml += `<button class="btn-sm secondary" onclick="togglePinPost('${post.id}')">${post.pinned ? "Bỏ ghim bài viết" : "Ghim bài lên đầu"}</button>`;
+      }
+      if (isAdmin || post.authorUsername === currentUser.username.toLowerCase()) {
+        btnsHtml += `<button class="btn-sm" style="background: var(--danger);" onclick="deletePost('${post.id}')">Xóa bài viết</button>`;
+      }
+      actionsEl.innerHTML = btnsHtml;
+      actionsEl.style.display = btnsHtml ? "flex" : "none";
+
+      // Danh sách bình luận
+      const cmts = post.comments || [];
+      document.getElementById("dCommentCount").textContent = cmts.length;
+      const cmtList = document.getElementById("dCommentList");
+      if (!cmts.length) {
+        cmtList.innerHTML = `<p style="font-size: 13.5px; color: var(--text-muted);">Chưa có bình luận nào.</p>`;
+      } else {
+        cmtList.innerHTML = cmts.map(c => `
+          <div class="comment-item">
+            <div class="comment-meta">
+              <strong>${escapeHtml(c.authorName)} (${escapeHtml((c.authorRole || "").toUpperCase())})</strong>
+              <span>${escapeHtml(c.time)}</span>
+            </div>
+            <div>${escapeHtml(c.text)}</div>
+          </div>
+        `).join("");
+      }
+
+      document.getElementById("detailModal").classList.add("active");
+    }
+
+    function closeDetailModal() {
+      document.getElementById("detailModal").classList.remove("active");
+      activePostId = null;
+    }
+
+    document.getElementById("commentForm").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (!activePostId) return;
+      const input = document.getElementById("commentInput");
+      const text = input.value.trim();
+      if (!text) return;
+
+      const post = postsCache.find(p => p.id === activePostId);
+      if (!post) return;
+
+      const updatedComments = [
+        ...(post.comments || []),
+        {
+          authorName: currentUser.fullName || currentUser.username,
+          authorRole: currentUser.role,
+          text,
+          time: new Date().toLocaleString("vi-VN")
+        }
+      ];
+
+      input.value = "";
+      await db.collection("info_posts").doc(activePostId).update({ comments: updatedComments });
+      await loadAllData();
+    });
+
+    async function togglePinPost(id) {
+      const post = postsCache.find(p => p.id === id);
+      if (!post) return;
+      await db.collection("info_posts").doc(id).update({ pinned: !post.pinned });
+      await loadAllData();
+    }
+
+    async function deletePost(id) {
+      if (!confirm("Bạn có chắc muốn xóa bài viết này không?")) return;
+      await db.collection("info_posts").doc(id).delete();
+      closeDetailModal();
+      await loadAllData();
+    }
+
+    // ================= MODAL THÊM TÀI LIỆU =================
+    function openDocModal() {
+      document.getElementById("docForm").reset();
+      document.getElementById("docModal").classList.add("active");
+    }
+    function closeDocModal() {
+      document.getElementById("docModal").classList.remove("active");
+    }
+
+    document.getElementById("docForm").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const btn = document.getElementById("btnSubmitDoc");
+      btn.disabled = true;
+      btn.textContent = "Đang lưu...";
+
+      try {
+        const scopeVal = canAccessInternal ? document.getElementById("docScope").value : "public";
+        const id = "doc-" + Date.now();
+        const docObj = {
+          id,
+          scope: scopeVal,
+          category: document.getElementById("docCategory").value,
+          title: document.getElementById("docTitle").value.trim(),
+          url: document.getElementById("docUrl").value.trim(),
+          description: document.getElementById("docDesc").value.trim(),
+          authorUsername: currentUser.username.toLowerCase(),
+          authorName: currentUser.fullName || currentUser.username,
+          pinned: false,
+          createdAtMs: Date.now(),
+          createdAtText: new Date().toLocaleDateString("vi-VN")
+        };
+
+        await db.collection("info_docs").doc(id).set(docObj);
+        closeDocModal();
+        await loadAllData();
+      } catch (err) {
+        alert("Lỗi khi lưu tài liệu: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Lưu tài liệu";
+      }
+    });
+
+    async function togglePinDoc(id) {
+      const doc = docsCache.find(d => d.id === id);
+      if (!doc) return;
+      await db.collection("info_docs").doc(id).update({ pinned: !doc.pinned });
+      await loadAllData();
+    }
+
+    async function deleteDoc(id) {
+      if (!confirm("Xóa tài liệu này khỏi kho?")) return;
+      await db.collection("info_docs").doc(id).delete();
+      await loadAllData();
+    }
+
+    // Khởi tạo
+    (async () => {
+      currentUser = await requireAuth("info-station");
+      if (currentUser) {
+        isAdmin = currentUser.role === "admin";
+        canAccessInternal = currentUser.role === "admin" || currentUser.role === "member";
+
+        if (canAccessInternal) {
+          document.getElementById("tabBtnInternal").style.display = "inline-block";
+        } else {
+          // Ẩn lựa chọn Nội bộ đối với Guest
+          document.getElementById("optInternalPost").remove();
+          document.getElementById("optInternalDoc").remove();
+        }
+        await loadAllData();
+      }
+    })();
+  </script>
+</body>
+</html>
