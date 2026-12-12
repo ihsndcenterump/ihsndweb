@@ -11,6 +11,17 @@ const firebaseConfig = {
   measurementId: "G-V47T2YQTWB"
 };
 
+// ================= 1. CẤU HÌNH FIREBASE =================
+// ⚠️ DÁN LẠI ĐOẠN firebaseConfig CỦA BẠN VÀO ĐÂY:
+const firebaseConfig = {
+  apiKey: "DAN_API_KEY_CUA_BAN_VAO_DAY",
+  authDomain: "DAN_AUTH_DOMAIN_CUA_BAN_VAO_DAY",
+  projectId: "DAN_PROJECT_ID_CUA_BAN_VAO_DAY",
+  storageBucket: "DAN_STORAGE_BUCKET_CUA_BAN_VAO_DAY",
+  messagingSenderId: "DAN_SENDER_ID_CUA_BAN_VAO_DAY",
+  appId: "DAN_APP_ID_CUA_BAN_VAO_DAY"
+};
+
 if (!firebase.apps.length) {
   firebase.initializeApp(firebaseConfig);
 }
